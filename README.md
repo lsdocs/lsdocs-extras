@@ -23,7 +23,7 @@ Its settings and behavior are described in the lsdocs documentation
   used as written (Sphinx would also try the label's id form). `ref-type:
   myst` is treated as `any`. A button's content is its text: paragraphs
   are merged, other blocks kept as they are.
-- The plugin's cache key covers the site's file list, so adding or
+- The plugin's cache key covers the project's file list, so adding or
   removing a file recomputes every page's result.
 
 ## TODO
