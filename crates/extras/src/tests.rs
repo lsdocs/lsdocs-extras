@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use lsdocs_plugin_sdk::doctree::Document;
-use lsdocs_plugin_sdk::protocol::{InitializeParams, SiteInfo};
+use lsdocs_plugin_sdk::protocol::{InitializeParams, ProjectInfo};
 use lsdocs_plugin_sdk::testing::run_transform;
 use serde_json::Value;
 
@@ -23,12 +23,12 @@ async fn build(files: &[(&str, &str)]) -> Vec<Value> {
     }
     let setup = lsdocs_plugin_sdk::Setup::with_settings(
         InitializeParams {
-            site: SiteInfo {
+            project: ProjectInfo {
                 files: files
                     .iter()
                     .map(|(source, _)| (*source).to_owned())
                     .collect(),
-                ..SiteInfo::default()
+                ..ProjectInfo::default()
             },
             ..InitializeParams::default()
         },

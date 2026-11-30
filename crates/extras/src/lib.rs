@@ -23,7 +23,7 @@
 //! `align` as text, the others `true`); `tooltip` is the link's title;
 //! `click-parent`, `shadow` and `class` are accepted and ignored.
 //!
-//! It has no settings. Its cache key covers the site's file list, which
+//! It has no settings. Its cache key covers the project's file list, which
 //! `button-ref` reads.
 
 use std::collections::BTreeMap;
@@ -45,10 +45,10 @@ pub fn plugin() -> Plugin {
     Plugin::new("extras", env!("CARGO_PKG_VERSION"))
         .transformer(Extras)
         .syntax(|_| syntax())
-        // `button-ref` looks document names up in the site's files, which
+        // `button-ref` looks document names up in the project's files, which
         // the host's cache keys leave out.
         .cache_key(|setup| {
-            Some(setup.params.site.files.join(
+            Some(setup.params.project.files.join(
                 "
 ",
             ))
@@ -62,7 +62,7 @@ pub struct Extras;
 /// The directives the plugin handles.
 const DIRECTIVES: &[&str] = &["tab-set", "tab-item", "button-link", "button-ref"];
 
-/// The page being expanded and the site's files, for `button-ref`'s
+/// The page being expanded and the project's files, for `button-ref`'s
 /// document names.
 struct Page<'a> {
     source: &'a str,
@@ -297,7 +297,7 @@ impl Transformer for Extras {
         let source = document.source.clone();
         let page = Page {
             source: &source,
-            files: &ctx.site().files,
+            files: &ctx.project().files,
         };
         document.children = expand(&page, std::mem::take(&mut document.children));
         Ok(RenderTransformEachResult {
