@@ -1,7 +1,8 @@
 # lsdocs-extras
 
-Part of [lsdocs](https://github.com/lsdocs), a static-site generator whose
-parsers, transformers and renderers are plugins.
+Part of [lsdocs](https://github.com/lsdocs), a documentation processor
+built on an LSP-style protocol, whose parsers, transformers and renderers
+are plugins.
 
 `crates/extras` (`lsdocs-extras-plugin`, builtin `extras`): content
 features lsdocs adds of its own, neither docutils' nor Sphinx's, in
