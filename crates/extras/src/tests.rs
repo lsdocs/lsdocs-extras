@@ -132,6 +132,8 @@ async fn build(files: &[(&str, &str)]) -> Vec<Value> {
 /// `syntax` as the parsers take it. They build against the SDK's `main`
 /// branch, whose protocol crate is not the one the plugin builds against
 /// while it tracks the hook API branches; the wire form is the same.
+/// Remove this, and the `serde` dev-dependency, when the workspace goes
+/// back to the SDK's `main`.
 fn parser_syntax<T: serde::de::DeserializeOwned>(syntax: &Syntax) -> T {
     serde_json::from_value(serde_json::to_value(syntax).unwrap()).unwrap()
 }
