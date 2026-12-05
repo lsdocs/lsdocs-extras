@@ -1,16 +1,100 @@
 #![allow(clippy::unwrap_used)]
 
 use lsdocs_plugin_sdk::doctree::Document;
-use lsdocs_plugin_sdk::protocol::{InitializeParams, ProjectInfo};
-use lsdocs_plugin_sdk::testing::run_transform;
-use serde_json::Value;
+use lsdocs_plugin_sdk::protocol::{InitializeParams, ProjectInfo, Syntax};
+use lsdocs_plugin_sdk::testing;
+use serde_json::{Value, json};
 
 use super::{plugin, syntax};
+
+/// The declaration as written down in the PR description: a later change
+/// shows as a diff here.
+#[test]
+fn declares_hooks() {
+    let plugin = plugin();
+    let setup = plugin.setup(&InitializeParams::default()).unwrap();
+    let caps = plugin.capabilities_for(&setup);
+    assert_eq!(
+        serde_json::to_value(&caps.hooks).unwrap(),
+        json!([{
+            "id": "expand",
+            "scope": "document",
+            "stage": "resolve",
+            "reads": [
+                { "node": "custom:tab-set" },
+                { "node": "custom:tab-item" },
+                { "node": "custom:button-link" },
+                { "node": "custom:button-ref" },
+                { "documents": {} },
+            ],
+            "writes": [
+                { "node": "paragraph" },
+                { "node": "link" },
+                { "node": "text" },
+                { "node": "custom:tab-set" },
+                { "node": "custom:tab-item" },
+                { "node": "custom:button-link" },
+                { "node": "custom:button-ref" },
+                { "node": "custom:button" },
+            ],
+        }])
+    );
+    let button = |name: &str, extra: Value| {
+        let mut options = json!({
+            "color": "required",
+            "outline": "flag",
+            "align": "required",
+            "expand": "flag",
+            "click-parent": "flag",
+            "tooltip": "required",
+            "shadow": "flag",
+            "class": "value",
+        });
+        options
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        json!({
+            "name": name,
+            "required_arguments": 1,
+            "options": options,
+            "content": "blocks",
+        })
+    };
+    assert_eq!(
+        serde_json::to_value(&caps.defines).unwrap(),
+        json!({
+            "nodes": [{ "name": "custom:button" }],
+            "directives": [
+                {
+                    "name": "tab-set",
+                    "options": { "sync-group": "required", "class": "value" },
+                    "content": "blocks",
+                },
+                {
+                    "name": "tab-item",
+                    "required_arguments": 1,
+                    "final_argument_whitespace": true,
+                    "options": {
+                        "selected": "flag",
+                        "sync": "required",
+                        "name": "required",
+                        "class-label": "value",
+                        "class-content": "value",
+                    },
+                    "content": "blocks",
+                },
+                button("button-link", json!({})),
+                button("button-ref", json!({ "ref-type": "required" })),
+            ],
+        })
+    );
+}
 
 /// Parses `files` (by extension, with the plugin's syntax), runs the plugin
 /// over them and returns their trees without spans.
 async fn build(files: &[(&str, &str)]) -> Vec<Value> {
-    let syntax = syntax();
+    let syntax = parser_syntax(&syntax());
     let mut documents: Vec<Document> = Vec::new();
     for (source, text) in files {
         let (doc, diagnostics) = if source.ends_with(".rst") {
@@ -34,7 +118,7 @@ async fn build(files: &[(&str, &str)]) -> Vec<Value> {
         },
         Value::Null,
     );
-    run_transform(&plugin(), &setup, documents)
+    testing::run_hooks_in(&plugin(), &testing::context(&setup), documents)
         .await
         .unwrap()
         .into_iter()
@@ -43,6 +127,15 @@ async fn build(files: &[(&str, &str)]) -> Vec<Value> {
             without_spans(serde_json::to_value(&doc.children).unwrap())
         })
         .collect()
+}
+
+/// `syntax` as the parsers take it. They build against the SDK's `main`
+/// branch, whose protocol crate is not the one the plugin builds against
+/// while it tracks the hook API branches; the wire form is the same.
+/// Remove this, and the `serde` dev-dependency, when the workspace goes
+/// back to the SDK's `main`.
+fn parser_syntax<T: serde::de::DeserializeOwned>(syntax: &Syntax) -> T {
+    serde_json::from_value(serde_json::to_value(syntax).unwrap()).unwrap()
 }
 
 fn without_spans(mut value: Value) -> Value {
@@ -179,14 +272,14 @@ async fn button_refs_to_documents_and_labels() {
     }
 }
 
-/// The host only sends a transformer documents holding a node kind it
-/// selects (`Node::kind`, `custom:<kind>` for custom nodes): every
-/// directive's parsed node must be one.
+/// The host only sends a hook documents holding a node kind it reads
+/// (`Node::kind`, `custom:<kind>` for custom nodes): every directive's
+/// parsed node must be one.
 #[test]
 fn the_plugin_selects_its_directives_nodes() {
-    use lsdocs_plugin_sdk::Transformer;
-    let selected = super::Extras.nodes();
-    let syntax = syntax();
+    let hooks = plugin().capabilities().hooks;
+    let selected = hooks[0].node_filter();
+    let syntax = parser_syntax(&syntax());
     for (source, text) in [
         (
             "a.md",
@@ -230,7 +323,7 @@ A
         assert_eq!(kinds.len(), 4, "{source}: {kinds:?}");
         for kind in kinds {
             assert!(
-                selected.contains(&kind),
+                selected.contains(&kind.as_str()),
                 "{source}: {kind} not in {selected:?}"
             );
         }
