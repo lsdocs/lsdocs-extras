@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use lsdocs_plugin_sdk::doctree::Document;
-use lsdocs_plugin_sdk::protocol::{InitializeParams, ProjectInfo, Syntax};
+use lsdocs_plugin_sdk::protocol::{InitializeParams, ProjectInfo};
 use lsdocs_plugin_sdk::testing;
 use serde_json::{Value, json};
 
@@ -94,7 +94,7 @@ fn declares_hooks() {
 /// Parses `files` (by extension, with the plugin's syntax), runs the plugin
 /// over them and returns their trees without spans.
 async fn build(files: &[(&str, &str)]) -> Vec<Value> {
-    let syntax = parser_syntax(&syntax());
+    let syntax = syntax();
     let mut documents: Vec<Document> = Vec::new();
     for (source, text) in files {
         let (doc, diagnostics) = if source.ends_with(".rst") {
@@ -127,15 +127,6 @@ async fn build(files: &[(&str, &str)]) -> Vec<Value> {
             without_spans(serde_json::to_value(&doc.children).unwrap())
         })
         .collect()
-}
-
-/// `syntax` as the parsers take it. They build against the SDK's `main`
-/// branch, whose protocol crate is not the one the plugin builds against
-/// while it tracks the hook API branches; the wire form is the same.
-/// Remove this, and the `serde` dev-dependency, when the workspace goes
-/// back to the SDK's `main`.
-fn parser_syntax<T: serde::de::DeserializeOwned>(syntax: &Syntax) -> T {
-    serde_json::from_value(serde_json::to_value(syntax).unwrap()).unwrap()
 }
 
 fn without_spans(mut value: Value) -> Value {
@@ -279,7 +270,7 @@ async fn button_refs_to_documents_and_labels() {
 fn the_plugin_selects_its_directives_nodes() {
     let hooks = plugin().capabilities().hooks;
     let selected = hooks[0].node_filter();
-    let syntax = parser_syntax(&syntax());
+    let syntax = syntax();
     for (source, text) in [
         (
             "a.md",
