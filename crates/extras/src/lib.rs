@@ -2,12 +2,13 @@
 //! neither docutils nor Sphinx has, which lsdocs' themes support out of
 //! the box.
 //!
-//! It is a transformer that declares its directives as syntax extensions
-//! (see "Syntax extensions" in `spec/wire.md`), so they work in every
-//! parser that supports them: in reStructuredText (`.. tab-set::`) and in
-//! Markdown in MyST's syntax (```` ```{tab-set} ````). The parsers turn
-//! them into `custom` nodes; this plugin turns those into the custom nodes
-//! renderers know (see "Custom nodes" in the HTML markup reference).
+//! It defines its directives (see "Syntax extensions" in `spec/wire.md`),
+//! so they work in every parser that supports them: in reStructuredText
+//! (`.. tab-set::`) and in Markdown in MyST's syntax
+//! (```` ```{tab-set} ````). The parsers turn them into `custom` nodes;
+//! its one hook, `expand` (document, stage `resolve`), turns those into
+//! the custom nodes renderers know (see "Custom nodes" in the HTML markup
+//! reference).
 //!
 //! Directives:
 //!
@@ -28,13 +29,14 @@
 
 use std::collections::BTreeMap;
 
-use lsdocs_plugin_sdk::doctree::{Custom, Link, LinkTarget, Node, text};
+use lsdocs_plugin_sdk::doctree::{Custom, Document, Link, LinkTarget, Node, text};
+use lsdocs_plugin_sdk::hooks::{DocumentOutput, Hook, Rewrite, RewriteDocument};
 use lsdocs_plugin_sdk::links::{UrlTarget, resolve_url};
 use lsdocs_plugin_sdk::protocol::{
-    ArgumentSyntax, ContentSyntax, DirectiveSyntax, OptionSyntax, RenderTransformEachParams,
-    RenderTransformEachResult, Syntax,
+    ArgumentSyntax, ContentSyntax, Defines, Definition, DirectiveSyntax, NodeDefinition,
+    OptionSyntax, Stage, Syntax,
 };
-use lsdocs_plugin_sdk::{Context, Plugin, PluginResult, Transformer};
+use lsdocs_plugin_sdk::{Context, Kind, Plugin, PluginResult};
 use serde_json::{Value, json};
 
 #[cfg(test)]
@@ -43,8 +45,28 @@ mod tests;
 /// The plugin, ready to serve or to run in-process.
 pub fn plugin() -> Plugin {
     Plugin::new("extras", env!("CARGO_PKG_VERSION"))
-        .transformer(Extras)
-        .syntax(|_| syntax())
+        // Its directives (which cover the `custom:<directive>` nodes the
+        // parsers make for them), and `custom:button`, which `expand`
+        // inserts.
+        .defines(|_| defines())
+        .hook(
+            // Sent only documents holding one of the directives' nodes
+            // (the parsers make nothing else for them). Reads `documents`
+            // so generated pages (e.g. from docstrings) are expanded too.
+            // Rewrites the tab nodes; replaces each button directive's node
+            // with a `custom:button` holding a link, unwrapping the
+            // content's paragraphs into the link's text (the URL as a text
+            // node if there is none). Stage `resolve`, where the legacy
+            // transformer ran: it writes `link`, which transform-links
+            // reads in that stage, so data flow puts it first.
+            Hook::document("expand", Stage::Resolve)
+                .reads_custom(DIRECTIVES)
+                .reads_documents()
+                .writes_nodes([Kind::Paragraph, Kind::Link, Kind::Text])
+                .writes_custom(DIRECTIVES)
+                .writes_custom(&["button"]),
+            Extras,
+        )
         // `button-ref` looks document names up in the project's files, which
         // the host's cache keys leave out.
         .cache_key(|setup| {
@@ -55,7 +77,7 @@ pub fn plugin() -> Plugin {
         })
 }
 
-/// The transformer.
+/// The `expand` hook.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Extras;
 
@@ -71,6 +93,25 @@ struct Page<'a> {
 
 fn options<const N: usize>(list: [(&str, OptionSyntax); N]) -> BTreeMap<String, OptionSyntax> {
     list.into_iter().map(|(n, k)| (n.to_owned(), k)).collect()
+}
+
+/// What the plugin defines: its directives and the `custom:button` node.
+fn defines() -> Defines {
+    Defines {
+        nodes: vec![NodeDefinition {
+            name: "custom:button".into(),
+            ..NodeDefinition::default()
+        }],
+        directives: syntax()
+            .directives
+            .into_iter()
+            .map(|syntax| Definition {
+                syntax,
+                is_override: false,
+            })
+            .collect(),
+        roles: Vec::new(),
+    }
 }
 
 /// The directives the plugin declares.
@@ -282,27 +323,19 @@ fn directive(page: &Page<'_>, c: Custom) -> Node {
     })
 }
 
-impl Transformer for Extras {
-    /// The directives' nodes, as the host selects them (`custom:<kind>`).
-    fn nodes(&self) -> Vec<String> {
-        DIRECTIVES.iter().map(|d| format!("custom:{d}")).collect()
-    }
-
-    async fn apply(
+impl RewriteDocument for Extras {
+    async fn run(
         &self,
-        params: RenderTransformEachParams,
+        document: &mut Document,
+        _out: &mut DocumentOutput<Rewrite>,
         ctx: &Context,
-    ) -> PluginResult<RenderTransformEachResult> {
-        let mut document = params.document;
+    ) -> PluginResult<()> {
         let source = document.source.clone();
         let page = Page {
             source: &source,
             files: &ctx.project().files,
         };
         document.children = expand(&page, std::mem::take(&mut document.children));
-        Ok(RenderTransformEachResult {
-            document,
-            ..RenderTransformEachResult::default()
-        })
+        Ok(())
     }
 }
