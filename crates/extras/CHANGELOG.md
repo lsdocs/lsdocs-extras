@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/lsdocs/lsdocs-extras/compare/lsdocs-extras-plugin/v0.1.0...lsdocs-extras-plugin/v0.2.0) - 2026-12-10
+
+### Added
+
+- *(extras)* [**breaking**] protocol 1.0-rc.1, file list from the project ([#16](https://github.com/lsdocs/lsdocs-extras/pull/16))
+- button-link and button-ref directives; select custom:<kind> ([#15](https://github.com/lsdocs/lsdocs-extras/pull/15))
+
+### Other
+
+- [**breaking**] collections and typed syntax items ([#23](https://github.com/lsdocs/lsdocs-extras/pull/23))
+- declare hooks ([#20](https://github.com/lsdocs/lsdocs-extras/pull/20))
+- parse with lsdocs-parser-markdown's myst dialect ([#12](https://github.com/lsdocs/lsdocs-extras/pull/12))
+
 ## [0.1.0](https://github.com/lsdocs/lsdocs-extras/releases/tag/lsdocs-extras-plugin/v0.1.0) - 2026-11-22
 
 ### Added
