@@ -5,7 +5,7 @@
 //! It defines its directives (see "Syntax extensions" in `spec/wire.md`),
 //! so they work in every parser that supports them: in reStructuredText
 //! (`.. tab-set::`) and in Markdown in MyST's syntax
-//! (```` ```{tab-set} ````). The parsers turn them into `custom` nodes;
+//! (```` ```{tab-set} ````). The parsers turn them into `directive` nodes;
 //! its one hook, `expand` (document, stage `resolve`), turns those into
 //! the custom nodes renderers know (see "Custom nodes" in the HTML markup
 //! reference).
@@ -29,7 +29,7 @@
 
 use std::collections::BTreeMap;
 
-use lsdocs_plugin_sdk::doctree::{Custom, Document, Link, LinkTarget, Node, text};
+use lsdocs_plugin_sdk::doctree::{Custom, Directive, Document, Link, LinkTarget, Node, text};
 use lsdocs_plugin_sdk::hooks::{DocumentOutput, Hook, Rewrite, RewriteDocument};
 use lsdocs_plugin_sdk::links::{UrlTarget, resolve_url};
 use lsdocs_plugin_sdk::protocol::{
@@ -45,26 +45,20 @@ mod tests;
 /// The plugin, ready to serve or to run in-process.
 pub fn plugin() -> Plugin {
     Plugin::new("extras", env!("CARGO_PKG_VERSION"))
-        // Its directives (which cover the `custom:<directive>` nodes the
-        // parsers make for them), and `custom:button`, which `expand`
-        // inserts.
+        // Its directives (the parsers make `directive` nodes for them),
+        // and `custom:button`, which `expand` inserts.
         .defines(|_| defines())
         .hook(
-            // Sent only documents holding one of the directives' nodes
-            // (the parsers make nothing else for them). Reads `documents`
+            // Sent only documents holding one of the directives' nodes. Reads `documents`
             // so generated pages (e.g. from docstrings) are expanded too.
-            // Rewrites the tab nodes; replaces each button directive's node
-            // with a `custom:button` holding a link, unwrapping the
+            // Replaces each tab directive's node with a `custom:tab-set` or
+            // `custom:tab-item`, and each button directive's node with a
+            // `custom:button` holding a link, unwrapping the
             // content's paragraphs into the link's text (the URL as a text
             // node if there is none). Stage `resolve`, where the legacy
             // transformer ran: it writes `link`, which transform-links
             // reads in that stage, so data flow puts it first.
-            Hook::document("expand", Stage::Resolve)
-                .reads_custom(DIRECTIVES)
-                .reads_documents()
-                .writes_nodes([Kind::Paragraph, Kind::Link, Kind::Text])
-                .writes_custom(DIRECTIVES)
-                .writes_custom(&["button"]),
+            expand_hook(),
             Extras,
         )
         // `button-ref` looks document names up in the project's files, which
@@ -75,6 +69,23 @@ pub fn plugin() -> Plugin {
 ",
             ))
         })
+}
+
+/// The `expand` hook's declaration: reads its directives, replaces them
+/// (writes them) with `custom:tab-set`, `custom:tab-item` and
+/// `custom:button` nodes.
+fn expand_hook() -> Hook<Rewrite> {
+    let mut hook = Hook::document("expand", Stage::Resolve);
+    for name in DIRECTIVES {
+        hook = hook.reads_directive(name);
+    }
+    let mut hook = hook
+        .reads_documents()
+        .writes_nodes([Kind::Paragraph, Kind::Link, Kind::Text]);
+    for name in DIRECTIVES {
+        hook = hook.writes_directive(name);
+    }
+    hook.writes_custom(&["tab-set", "tab-item", "button"])
 }
 
 /// The `expand` hook.
@@ -178,10 +189,10 @@ fn expand(page: &Page<'_>, nodes: Vec<Node>) -> Vec<Node> {
     nodes
         .into_iter()
         .map(|node| match node {
-            Node::Custom(c) if c.kind == "button-link" || c.kind == "button-ref" => {
-                button_node(page, c)
+            Node::Directive(d) if d.name == "button-link" || d.name == "button-ref" => {
+                button_node(page, d)
             }
-            Node::Custom(c) if DIRECTIVES.contains(&c.kind.as_str()) => directive(page, c),
+            Node::Directive(d) if DIRECTIVES.contains(&d.name.as_str()) => directive(page, d),
             mut node => {
                 if let Some(children) = node.children_mut() {
                     let expanded = expand(page, std::mem::take(children));
@@ -195,16 +206,9 @@ fn expand(page: &Page<'_>, nodes: Vec<Node>) -> Vec<Node> {
 
 /// A `button-link` or `button-ref` as a `custom:button` node holding a
 /// link to its target.
-fn button_node(page: &Page<'_>, c: Custom) -> Node {
-    let argument = c
-        .attrs
-        .get("argument")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_owned();
-    let options = c.attrs.get("options").and_then(Value::as_object);
-    let option = |name: &str| options.and_then(|o| o.get(name));
+fn button_node(page: &Page<'_>, c: Directive) -> Node {
+    let argument = c.argument.as_deref().unwrap_or_default().trim().to_owned();
+    let option = |name: &str| c.options.get(name);
     let text_option = |name: &str| {
         option(name)
             .and_then(Value::as_str)
@@ -221,7 +225,7 @@ fn button_node(page: &Page<'_>, c: Custom) -> Node {
             other => vec![other],
         })
         .collect();
-    let (url, target) = if c.kind == "button-ref" {
+    let (url, target) = if c.name == "button-ref" {
         reference(page, &argument, text_option("ref-type").unwrap_or("any"))
     } else {
         if children.is_empty() {
@@ -297,14 +301,11 @@ fn document_url(page: &Page<'_>, name: &str) -> Option<String> {
     Some(format!("{name}.{ext}"))
 }
 
-/// The node a directive's `custom` node stands for: the same kind, with
-/// only its content as children, and a tab item's label.
-fn directive(page: &Page<'_>, c: Custom) -> Node {
-    let label = c
-        .attrs
-        .get("argument")
-        .and_then(Value::as_str)
-        .map(|a| a.trim().to_owned());
+/// The `custom` node a tab directive's node stands for: of the
+/// directive's name, with only its content as children, and a tab item's
+/// label.
+fn directive(page: &Page<'_>, c: Directive) -> Node {
+    let label = c.argument.as_deref().map(|a| a.trim().to_owned());
     // The parsers put a parsed argument first, as a `directive_argument`.
     let children = c
         .children
@@ -312,12 +313,12 @@ fn directive(page: &Page<'_>, c: Custom) -> Node {
         .filter(|n| !matches!(n, Node::Custom(a) if a.kind == "directive_argument"))
         .collect();
     let mut attrs = BTreeMap::new();
-    if c.kind == "tab-item" {
+    if c.name == "tab-item" {
         attrs.insert("label".into(), json!(label.unwrap_or_default()));
     }
     Node::Custom(Custom {
         span: c.span,
-        kind: c.kind,
+        kind: c.name,
         attrs,
         children: expand(page, children),
     })

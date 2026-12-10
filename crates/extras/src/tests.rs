@@ -21,20 +21,22 @@ fn declares_hooks() {
             "scope": "document",
             "stage": "resolve",
             "reads": [
-                { "node": "custom:tab-set" },
-                { "node": "custom:tab-item" },
-                { "node": "custom:button-link" },
-                { "node": "custom:button-ref" },
+                { "directive": "tab-set" },
+                { "directive": "tab-item" },
+                { "directive": "button-link" },
+                { "directive": "button-ref" },
                 { "documents": {} },
             ],
             "writes": [
                 { "node": "paragraph" },
                 { "node": "link" },
                 { "node": "text" },
+                { "directive": "tab-set" },
+                { "directive": "tab-item" },
+                { "directive": "button-link" },
+                { "directive": "button-ref" },
                 { "node": "custom:tab-set" },
                 { "node": "custom:tab-item" },
-                { "node": "custom:button-link" },
-                { "node": "custom:button-ref" },
                 { "node": "custom:button" },
             ],
         }])
@@ -264,7 +266,7 @@ async fn button_refs_to_documents_and_labels() {
 }
 
 /// The host only sends a hook documents holding a node kind it reads
-/// (`Node::kind`, `custom:<kind>` for custom nodes): every directive's
+/// (`Node::kind`, `directive:<name>` for directive nodes): every directive's
 /// parsed node must be one.
 #[test]
 fn the_plugin_selects_its_directives_nodes() {
@@ -308,13 +310,13 @@ A
         };
         let kinds: Vec<String> = doc
             .descendants()
-            .filter(|n| matches!(n, lsdocs_plugin_sdk::doctree::Node::Custom(_)))
+            .filter(|n| matches!(n, lsdocs_plugin_sdk::doctree::Node::Directive(_)))
             .map(|n| n.kind().into_owned())
             .collect();
         assert_eq!(kinds.len(), 4, "{source}: {kinds:?}");
         for kind in kinds {
             assert!(
-                selected.contains(&kind.as_str()),
+                selected.contains(&kind),
                 "{source}: {kind} not in {selected:?}"
             );
         }

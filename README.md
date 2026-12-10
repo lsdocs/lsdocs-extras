@@ -26,8 +26,10 @@ Its settings and behavior are described in the lsdocs documentation
   are merged, other blocks kept as they are.
 - The plugin's cache key covers the project's file list, so adding or
   removing a file recomputes every page's result.
-- Its hook, `expand`, declares as node reads only its directives'
-  nodes (the host sends it just the documents holding one). It also reads
+- Its hook, `expand`, declares as syntax reads only its directives
+  (`directive` items; the host sends it just the documents holding one),
+  and writes them (it replaces them with `custom:tab-set`,
+  `custom:tab-item` and `custom:button` nodes). It also reads
   what is inside them, such as a button's paragraphs, which it unwraps
   (declared as a write of `paragraph`), and drops any
   `custom:directive_argument` child (undeclared: its directives take
