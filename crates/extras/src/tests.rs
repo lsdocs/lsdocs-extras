@@ -19,7 +19,7 @@ fn declares_hooks() {
         json!([{
             "id": "expand",
             "scope": "document",
-            "stage": "resolve",
+            "stage": "draft",
             "reads": [
                 { "directive": "tab-set" },
                 { "directive": "tab-item" },
