@@ -7,6 +7,16 @@ use serde_json::{Value, json};
 
 use super::{plugin, syntax};
 
+/// `expand` runs late in `draft`, after the hooks that bring in content
+/// (which may hold its directives).
+#[test]
+fn expand_runs_after_draft_rewriters() {
+    let plugin = plugin();
+    let setup = plugin.setup(&InitializeParams::default()).unwrap();
+    let caps = plugin.capabilities_for(&setup);
+    assert_eq!(caps.hooks[0].priority, 700);
+}
+
 /// The declaration as written down in the PR description: a later change
 /// shows as a diff here.
 #[test]
@@ -20,12 +30,12 @@ fn declares_hooks() {
             "id": "expand",
             "scope": "document",
             "stage": "draft",
+            "priority": 700,
             "reads": [
                 { "directive": "tab-set" },
                 { "directive": "tab-item" },
                 { "directive": "button-link" },
                 { "directive": "button-ref" },
-                { "documents": {} },
             ],
             "writes": [
                 { "node": "paragraph" },
