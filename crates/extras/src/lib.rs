@@ -6,9 +6,9 @@
 //! so they work in every parser that supports them: in reStructuredText
 //! (`.. tab-set::`) and in Markdown in MyST's syntax
 //! (```` ```{tab-set} ````). The parsers turn them into `directive` nodes;
-//! its one hook, `expand` (document, stage `draft`), turns those into
-//! the custom nodes renderers know (see "Custom nodes" in the HTML markup
-//! reference).
+//! its one hook, `expand` (document, stage `generate`, priority 600),
+//! turns those into the custom nodes renderers know (see "Custom nodes"
+//! in the HTML markup reference).
 //!
 //! Directives:
 //!
@@ -49,15 +49,17 @@ pub fn plugin() -> Plugin {
         // and `custom:button`, which `expand` inserts.
         .defines(|_| defines())
         .hook(
-            // Sent only documents holding one of the directives' nodes. Reads `documents`
-            // so generated pages (e.g. from docstrings) are expanded too.
+            // Sent only documents holding one of the directives' nodes,
+            // generated pages (e.g. from docstrings) included.
             // Replaces each tab directive's node with a `custom:tab-set` or
             // `custom:tab-item`, and each button directive's node with a
             // `custom:button` holding a link, unwrapping the
             // content's paragraphs into the link's text (the URL as a text
-            // node if there is none). Stage `draft`: it brings in
-            // content, so every `edit` hook (transform-links' among them)
-            // sees what it made.
+            // node if there is none). In `generate` at 600: after the
+            // generators (500), so their pages are expanded, and before
+            // the collectors (700; sphinx-addons' `collect` copies todos
+            // for `todolist`), so every later hook, transform-links'
+            // among them, sees what it made.
             expand_hook(),
             Extras,
         )
@@ -75,13 +77,11 @@ pub fn plugin() -> Plugin {
 /// (writes them) with `custom:tab-set`, `custom:tab-item` and
 /// `custom:button` nodes.
 fn expand_hook() -> Hook<Rewrite> {
-    let mut hook = Hook::document("expand", Stage::Draft);
+    let mut hook = Hook::document("expand", Stage::Generate).priority(600);
     for name in DIRECTIVES {
         hook = hook.reads_directive(name);
     }
-    let mut hook = hook
-        .reads_documents()
-        .writes_nodes([Kind::Paragraph, Kind::Link, Kind::Text]);
+    let mut hook = hook.writes_nodes([Kind::Paragraph, Kind::Link, Kind::Text]);
     for name in DIRECTIVES {
         hook = hook.writes_directive(name);
     }
