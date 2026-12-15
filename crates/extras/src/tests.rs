@@ -7,14 +7,18 @@ use serde_json::{Value, json};
 
 use super::{plugin, syntax};
 
-/// `expand` runs late in `draft`, after the hooks that bring in content
-/// (which may hold its directives).
+/// `expand` runs in `generate` at 600: after the generators (500), so
+/// generated pages are expanded, and before the collectors (700, such as
+/// sphinx-addons' `collect`, which copies todos), so they see buttons.
 #[test]
-fn expand_runs_after_draft_rewriters() {
+fn expand_runs_between_generators_and_collectors() {
     let plugin = plugin();
     let setup = plugin.setup(&InitializeParams::default()).unwrap();
     let caps = plugin.capabilities_for(&setup);
-    assert_eq!(caps.hooks[0].priority, 700);
+    assert_eq!(
+        (caps.hooks[0].stage, caps.hooks[0].priority),
+        (lsdocs_plugin_sdk::protocol::Stage::Generate, 600)
+    );
 }
 
 /// The declaration as written down in the PR description: a later change
@@ -29,8 +33,8 @@ fn declares_hooks() {
         json!([{
             "id": "expand",
             "scope": "document",
-            "stage": "draft",
-            "priority": 700,
+            "stage": "generate",
+            "priority": 600,
             "reads": [
                 { "directive": "tab-set" },
                 { "directive": "tab-item" },
