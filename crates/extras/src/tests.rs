@@ -21,7 +21,8 @@ fn expand_runs_between_generators_and_collectors() {
     );
 }
 
-/// The declaration as written down in the PR description: a later change
+/// The declaration as written down in the PR description (descriptions
+/// aside, see `declarations_have_descriptions`): a later change
 /// shows as a diff here.
 #[test]
 fn declares_hooks() {
@@ -78,7 +79,7 @@ fn declares_hooks() {
         })
     };
     assert_eq!(
-        serde_json::to_value(&caps.defines).unwrap(),
+        without_descriptions(serde_json::to_value(&caps.defines).unwrap()),
         json!({
             "nodes": [{ "name": "custom:button" }],
             "directives": [
@@ -335,4 +336,48 @@ A
             );
         }
     }
+}
+
+/// Every directive and role the plugin declares, and every option of each
+/// directive, has a description for editors' completion menus and hover.
+#[test]
+fn declarations_have_descriptions() {
+    let defines = super::defines();
+    let described = |d: &Option<String>| d.as_deref().is_some_and(|d| !d.trim().is_empty());
+    let mut missing = Vec::new();
+    for directive in &defines.directives {
+        let syntax = &directive.syntax;
+        if !described(&syntax.description) {
+            missing.push(format!("directive {}", syntax.name));
+        }
+        for (name, option) in &syntax.options {
+            if !described(&option.description) {
+                missing.push(format!("option {}:{name}", syntax.name));
+            }
+        }
+    }
+    for role in &defines.roles {
+        if !described(&role.syntax.description) {
+            missing.push(format!("role {}", role.syntax.name));
+        }
+    }
+    assert!(missing.is_empty(), "no description: {}", missing.join(", "));
+}
+
+/// `defines` on the wire without descriptions: each directive's
+/// `description` dropped and each option reduced to its bare kind.
+fn without_descriptions(mut defines: Value) -> Value {
+    let directives = defines["directives"].as_array_mut().unwrap();
+    for directive in directives {
+        let directive = directive.as_object_mut().unwrap();
+        directive.remove("description");
+        if let Some(options) = directive.get_mut("options") {
+            for option in options.as_object_mut().unwrap().values_mut() {
+                if let Some(kind) = option.get("kind").cloned() {
+                    *option = kind;
+                }
+            }
+        }
+    }
+    defines
 }
