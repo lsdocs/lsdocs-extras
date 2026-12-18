@@ -14,6 +14,23 @@ themes draw as buttons. It has no settings.
 Its settings and behavior are described in the lsdocs documentation
 (https://lsdocs.github.io, "extras").
 
+## The executable
+
+lsdocs has the plugin built in. The `lsdocs-extras` executable is the same
+plugin on its own, for a version other than the one built into lsdocs:
+install it with `cargo binstall lsdocs-extras-plugin`,
+`pip install lsdocs-extras` or `npm install -g @lsdocs/extras`, then use
+it in place of the built-in with
+
+```toml
+[[plugins]]
+name = "extras"
+command = ["lsdocs-extras", "run-plugin"]
+```
+
+It has no commands of its own; `--version` prints the plugin's version
+and protocol version.
+
 ## Known limitations
 
 - Of sphinx-design's options, `sync-group`, `selected`, `sync`, `name`,
