@@ -51,3 +51,9 @@ shows them. `nur ci` runs what CI runs: run it before committing. Tools:
 
 README.md says what it holds and lists its known limitations and TODO;
 keep them current.
+
+`crates/extras` is the plugin and its `lsdocs-extras` executable
+(`src/bin`; `pyproject.toml` for PyPI). The package is
+`lsdocs-extras-plugin` (its tags, `lsdocs-extras-plugin/v*`, name the
+release), the executable is named without `-plugin`: `build-bin.yml` needs
+`binaries: lsdocs-extras`.
