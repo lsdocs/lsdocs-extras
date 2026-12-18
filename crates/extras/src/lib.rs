@@ -34,7 +34,7 @@ use lsdocs_plugin_sdk::hooks::{DocumentOutput, Hook, Rewrite, RewriteDocument};
 use lsdocs_plugin_sdk::links::{UrlTarget, resolve_url};
 use lsdocs_plugin_sdk::protocol::{
     ArgumentSyntax, ContentSyntax, Defines, Definition, DirectiveSyntax, NodeDefinition,
-    OptionSyntax, Stage, Syntax,
+    OptionSpec, OptionSyntax, Stage, Syntax,
 };
 use lsdocs_plugin_sdk::{Context, Kind, Plugin, PluginResult};
 use serde_json::{Value, json};
@@ -102,9 +102,22 @@ struct Page<'a> {
     files: &'a [String],
 }
 
-fn options<const N: usize>(list: [(&str, OptionSyntax); N]) -> BTreeMap<String, OptionSyntax> {
-    list.into_iter().map(|(n, k)| (n.to_owned(), k)).collect()
+/// Directive options from `(name, kind, description)` triples.
+fn options<const N: usize>(list: [(&str, OptionSyntax, &str); N]) -> BTreeMap<String, OptionSpec> {
+    list.into_iter()
+        .map(|(n, kind, d)| {
+            let spec = OptionSpec {
+                kind,
+                description: Some(d.to_owned()),
+            };
+            (n.to_owned(), spec)
+        })
+        .collect()
 }
+
+/// The description of an option accepted for sphinx-design's sake and
+/// ignored.
+const IGNORED: &str = "Accepted for compatibility with sphinx-design; ignored.";
 
 /// What the plugin defines: its directives and the `custom:button` node.
 fn defines() -> Defines {
@@ -131,27 +144,54 @@ pub(crate) fn syntax() -> Syntax {
     let directives = vec![
         DirectiveSyntax {
             name: "tab-set".into(),
-            options: options([("sync-group", Required), ("class", Value)]),
+            description: Some(
+                "A set of tabs, of which the reader sees one at a time.\n\n\
+                 Content: `tab-item` directives, one per tab."
+                    .into(),
+            ),
+            options: options([("sync-group", Required, IGNORED), ("class", Value, IGNORED)]),
             content: ContentSyntax::Blocks,
             ..DirectiveSyntax::default()
         },
         DirectiveSyntax {
             name: "tab-item".into(),
+            description: Some(
+                "One tab of a `tab-set`.\n\n\
+                 Argument: the tab's label. Content: what the tab shows."
+                    .into(),
+            ),
             required_arguments: 1,
             final_argument_whitespace: true,
             argument: ArgumentSyntax::Text,
             options: options([
-                ("selected", Flag),
-                ("sync", Required),
-                ("name", Required),
-                ("class-label", Value),
-                ("class-content", Value),
+                ("selected", Flag, IGNORED),
+                ("sync", Required, IGNORED),
+                ("name", Required, IGNORED),
+                ("class-label", Value, IGNORED),
+                ("class-content", Value, IGNORED),
             ]),
             content: ContentSyntax::Blocks,
             ..DirectiveSyntax::default()
         },
-        button("button-link", &[]),
-        button("button-ref", &[("ref-type", OptionSyntax::Required)]),
+        button(
+            "button-link",
+            "A button linking to a URL or a page.\n\n\
+             Argument: the URL or the page's path. Content: the button's text \
+             (the URL if none).",
+            &[],
+        ),
+        button(
+            "button-ref",
+            "A button linking to a document or a label.\n\n\
+             Argument: the document name or label. Content: the button's text \
+             (the target's title if none).",
+            &[(
+                "ref-type",
+                OptionSyntax::Required,
+                "What the argument names: `any` (the default; a document, \
+                 else a label), `doc`, `ref` (a label) or `myst` (as `any`).",
+            )],
+        ),
     ];
     Syntax {
         directives,
@@ -161,21 +201,40 @@ pub(crate) fn syntax() -> Syntax {
 
 /// A button directive: one argument (its target), sphinx-design's
 /// options, and its text as content.
-fn button(name: &str, extra: &[(&str, OptionSyntax)]) -> DirectiveSyntax {
+fn button(name: &str, description: &str, extra: &[(&str, OptionSyntax, &str)]) -> DirectiveSyntax {
     use OptionSyntax::{Flag, Required, Value};
     let mut options = options([
-        ("color", Required),
-        ("outline", Flag),
-        ("align", Required),
-        ("expand", Flag),
-        ("click-parent", Flag),
-        ("tooltip", Required),
-        ("shadow", Flag),
-        ("class", Value),
+        (
+            "color",
+            Required,
+            "The button's color, a name such as `primary` or `secondary`.",
+        ),
+        ("outline", Flag, "Draws the button as an outline."),
+        (
+            "align",
+            Required,
+            "The button's alignment: `left`, `center` or `right`.",
+        ),
+        ("expand", Flag, "Makes the button as wide as its container."),
+        ("click-parent", Flag, IGNORED),
+        (
+            "tooltip",
+            Required,
+            "Text shown when hovering over the button.",
+        ),
+        ("shadow", Flag, IGNORED),
+        ("class", Value, IGNORED),
     ]);
-    options.extend(extra.iter().map(|(n, k)| ((*n).to_owned(), *k)));
+    options.extend(extra.iter().map(|(n, kind, d)| {
+        let spec = OptionSpec {
+            kind: *kind,
+            description: Some((*d).to_owned()),
+        };
+        ((*n).to_owned(), spec)
+    }));
     DirectiveSyntax {
         name: name.into(),
+        description: Some(description.to_owned()),
         required_arguments: 1,
         argument: ArgumentSyntax::Text,
         options,
