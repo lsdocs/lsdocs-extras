@@ -7,17 +7,18 @@ use serde_json::{Value, json};
 
 use super::{plugin, syntax};
 
-/// `expand` runs in `generate` at 600: after the generators (500), so
-/// generated pages are expanded, and before the collectors (700, such as
-/// sphinx-addons' `collect`, which copies todos), so they see buttons.
+/// `expand` runs in `draft` at 600: after the hooks that bring content in
+/// (500, apidoc's `place`), so doc comments are expanded, and before the
+/// collectors (700, such as sphinx-addons' `collect`, which copies todos),
+/// so they see buttons.
 #[test]
-fn expand_runs_between_generators_and_collectors() {
+fn expand_runs_between_content_and_collectors() {
     let plugin = plugin();
     let setup = plugin.setup(&InitializeParams::default()).unwrap();
     let caps = plugin.capabilities_for(&setup);
     assert_eq!(
         (caps.hooks[0].stage, caps.hooks[0].priority),
-        (lsdocs_plugin_sdk::protocol::Stage::Generate, 600)
+        (lsdocs_plugin_sdk::protocol::Stage::Draft, 600)
     );
 }
 
@@ -34,7 +35,7 @@ fn declares_hooks() {
         json!([{
             "id": "expand",
             "scope": "document",
-            "stage": "generate",
+            "stage": "draft",
             "priority": 600,
             "reads": [
                 { "directive": "tab-set" },
