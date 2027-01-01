@@ -11,9 +11,7 @@ use std::fmt::Write as _;
 
 use lsdocs_plugin_sdk::doctree::{Custom, Node, Role, Span};
 use lsdocs_plugin_sdk::hooks::{Collection, FILES, Hook, Priority, Project, ProjectOutput};
-use lsdocs_plugin_sdk::protocol::{
-    Diagnostic, FileEntry, NodeDefinition, RoleSyntax, Severity, Stage,
-};
+use lsdocs_plugin_sdk::protocol::{Diagnostic, FileEntry, RoleSyntax, Severity, Stage};
 use lsdocs_plugin_sdk::shape::OutputPath;
 use lsdocs_plugin_sdk::{Context, PluginResult, RunProject, Shape};
 use serde::{Deserialize, Serialize};
@@ -82,14 +80,6 @@ pub(crate) fn role() -> RoleSyntax {
              cannot see it, `written in Rust <fontawesome/brands/rust>`."
                 .into(),
         ),
-    }
-}
-
-/// The definition of the node the role becomes.
-pub(crate) fn node() -> NodeDefinition {
-    NodeDefinition {
-        name: format!("custom:{NODE}"),
-        ..NodeDefinition::default()
     }
 }
 
@@ -257,9 +247,11 @@ fn hash(bytes: &[u8]) -> String {
 }
 
 /// The hook `stylesheet`'s declaration: after the hooks that note icons.
+/// Only for HTML, whose pages hold an icon's variable alone.
 pub(crate) fn stylesheet_hook() -> Hook<Project> {
     Hook::project("stylesheet", Stage::Layout)
         .priority(Priority::LAST)
+        .formats(&["html"])
         .reads(&ICONS)
         .reads(&KINDS)
         .writes(&FILES)
