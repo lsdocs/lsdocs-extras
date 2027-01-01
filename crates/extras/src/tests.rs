@@ -5,7 +5,15 @@ use lsdocs_plugin_sdk::protocol::{InitializeParams, ProjectInfo};
 use lsdocs_plugin_sdk::testing;
 use serde_json::{Value, json};
 
-use super::{plugin, syntax};
+use super::plugin;
+
+mod admonitions;
+mod icons;
+
+/// The plugin's syntax without settings.
+fn syntax() -> lsdocs_plugin_sdk::protocol::Syntax {
+    super::syntax(&super::Settings::default())
+}
 
 /// `expand` runs in `draft` at 600: after the hooks that bring content in
 /// (500, apidoc's `place`), so doc comments are expanded, and before the
@@ -30,6 +38,26 @@ fn declares_hooks() {
     let plugin = plugin();
     let setup = plugin.setup(&InitializeParams::default()).unwrap();
     let caps = plugin.capabilities_for(&setup);
+    let icons = json!({ "collection": {
+        "name": "icons",
+        "shape": { "record": {
+            "name": "string",
+            "variable": "string",
+            "svg": "string",
+            "ratio": "float",
+            "pack": { "optional": "string" },
+            "license": { "optional": "string" },
+        } },
+    } });
+    let kinds = json!({ "collection": {
+        "name": "admonition-kinds",
+        "shape": { "record": {
+            "kind": "string",
+            "title": { "optional": "string" },
+            "variable": { "optional": "string" },
+            "color": { "optional": "string" },
+        } },
+    } });
     assert_eq!(
         serde_json::to_value(&caps.hooks).unwrap(),
         json!([{
@@ -42,18 +70,36 @@ fn declares_hooks() {
                 { "directive": "tab-item" },
                 { "directive": "button-link" },
                 { "directive": "button-ref" },
+                { "role": "ii" },
             ],
             "writes": [
                 { "node": "paragraph" },
                 { "node": "link" },
                 { "node": "text" },
+                { "node": "object_target" },
                 { "directive": "tab-set" },
                 { "directive": "tab-item" },
                 { "directive": "button-link" },
                 { "directive": "button-ref" },
+                { "role": "ii" },
                 { "node": "custom:tab-set" },
                 { "node": "custom:tab-item" },
                 { "node": "custom:button" },
+                { "node": "custom:icon" },
+                icons,
+            ],
+        }, {
+            "id": "stylesheet",
+            "scope": "project",
+            "stage": "layout",
+            "priority": 900,
+            "reads": [icons, kinds],
+            "writes": [
+                lsdocs_plugin_sdk::hooks::FILES.data(),
+                { "collection": {
+                    "name": "html-assets",
+                    "shape": { "record": { "path": "output-path", "kind": { "enum": ["css"] } } },
+                } },
             ],
         }])
     );
@@ -82,7 +128,7 @@ fn declares_hooks() {
     assert_eq!(
         without_descriptions(serde_json::to_value(&caps.defines).unwrap()),
         json!({
-            "nodes": [{ "name": "custom:button" }],
+            "nodes": [{ "name": "custom:button" }, { "name": "custom:icon" }],
             "directives": [
                 {
                     "name": "tab-set",
@@ -105,6 +151,7 @@ fn declares_hooks() {
                 button("button-link", json!({})),
                 button("button-ref", json!({ "ref-type": "required" })),
             ],
+            "roles": [{ "name": "ii" }],
         })
     );
 }
@@ -343,7 +390,7 @@ A
 /// directive, has a description for editors' completion menus and hover.
 #[test]
 fn declarations_have_descriptions() {
-    let defines = super::defines();
+    let defines = super::defines(&super::Settings::default());
     let described = |d: &Option<String>| d.as_deref().is_some_and(|d| !d.trim().is_empty());
     let mut missing = Vec::new();
     for directive in &defines.directives {
@@ -379,6 +426,9 @@ fn without_descriptions(mut defines: Value) -> Value {
                 }
             }
         }
+    }
+    for role in defines["roles"].as_array_mut().unwrap() {
+        role.as_object_mut().unwrap().remove("description");
     }
     defines
 }

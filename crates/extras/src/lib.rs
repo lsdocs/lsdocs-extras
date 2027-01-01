@@ -6,9 +6,11 @@
 //! so they work in every parser that supports them: in reStructuredText
 //! (`.. tab-set::`) and in Markdown in MyST's syntax
 //! (```` ```{tab-set} ````). The parsers turn them into `directive` nodes;
-//! its one hook, `expand` (document, stage `draft`, priority 600),
+//! its hook `expand` (document, stage `draft`, priority 600),
 //! turns those into the custom nodes renderers know (see "Custom nodes"
-//! in the HTML markup reference).
+//! in the HTML markup reference). So it does with its role, `ii`; the
+//! icons that pages name are in the collection `icons`, from which the
+//! project hook `stylesheet` (stage `layout`) writes one stylesheet.
 //!
 //! Directives:
 //!
@@ -24,21 +26,39 @@
 //! `align` as text, the others `true`); `tooltip` is the link's title;
 //! `click-parent`, `shadow` and `class` are accepted and ignored.
 //!
-//! It has no settings. Its cache key covers the project's file list, which
+//! The role ``:ii:`material/library` `` is a `custom:icon` node with no
+//! children, so that it adds nothing to the text of a heading. Its
+//! attributes: `name`, `variable` (the CSS variable that holds the icon),
+//! `ratio` (its width over its height) and, for `` `title <name>` ``,
+//! `title`. An icon that does not exist is a warning, and its text stays.
+//!
+//! Its settings, `[admonitions.<name>]` (see [`admonitions`]), add
+//! directives that make admonitions, and change the title, icon and color
+//! of kinds that exist: the hook `admonitions` (document, stage `layout`)
+//! gives every admonition of such a kind its title and notes the kind in
+//! the collection `admonition-kinds`, which `stylesheet` reads too. The
+//! plugin's cache key covers the project's file list, which
 //! `button-ref` reads.
 
 use std::collections::BTreeMap;
 
-use lsdocs_plugin_sdk::doctree::{Custom, Directive, Document, Link, LinkTarget, Node, text};
+use lsdocs_plugin_sdk::doctree::{
+    Custom, Directive, Document, Link, LinkTarget, Node, Role, plain_text, text,
+};
 use lsdocs_plugin_sdk::hooks::{DocumentOutput, Hook, Rewrite, RewriteDocument};
 use lsdocs_plugin_sdk::links::{UrlTarget, resolve_url};
 use lsdocs_plugin_sdk::protocol::{
-    ArgumentSyntax, ContentSyntax, Defines, Definition, DirectiveSyntax, NodeDefinition,
-    OptionSpec, OptionSyntax, Stage, Syntax,
+    ArgumentSyntax, ContentSyntax, Defines, Definition, Diagnostic, DirectiveSyntax,
+    NodeDefinition, OptionSpec, OptionSyntax, Stage, Syntax,
 };
 use lsdocs_plugin_sdk::{Context, Kind, Plugin, PluginResult};
 use serde_json::{Value, json};
 
+use admonitions::Settings;
+use icons::{ICONS, Icon};
+
+pub mod admonitions;
+pub mod icons;
 #[cfg(test)]
 mod tests;
 
@@ -46,9 +66,11 @@ mod tests;
 pub fn plugin() -> Plugin {
     Plugin::new("extras", env!("CARGO_PKG_VERSION"))
         // Its directives (the parsers make `directive` nodes for them),
-        // and `custom:button`, which `expand` inserts.
-        .defines(|_| defines())
-        .hook(
+        // its role, and what `expand` inserts for the buttons and icons.
+        .settings(admonitions::load)
+        .defines(|setup| defines(&Settings::of(setup)))
+        .hook_with(
+            "expand",
             // Sent only documents holding one of the directives' nodes,
             // those in doc comments apidoc places included.
             // Replaces each tab directive's node with a `custom:tab-set` or
@@ -60,9 +82,11 @@ pub fn plugin() -> Plugin {
             // so it is expanded, and before the collectors (700; sphinx-addons' `collect` copies todos
             // for `todolist`), so every later hook, transform-links'
             // among them, sees what it made.
-            expand_hook(),
+            |setup| Some(expand_hook(&Settings::of(setup))),
             Extras,
         )
+        .hook_with("admonitions", admonitions::hook, admonitions::Admonitions)
+        .hook(icons::stylesheet_hook(), icons::Stylesheet)
         // `button-ref` looks document names up in the project's files, which
         // the host's cache keys leave out.
         .cache_key(|setup| {
@@ -75,17 +99,34 @@ pub fn plugin() -> Plugin {
 
 /// The `expand` hook's declaration: reads its directives, replaces them
 /// (writes them) with `custom:tab-set`, `custom:tab-item` and
-/// `custom:button` nodes.
-fn expand_hook() -> Hook<Rewrite> {
+/// `custom:button` nodes, and its role with `custom:icon` nodes.
+/// The directives that `settings` add become `admonition` nodes.
+fn expand_hook(settings: &Settings) -> Hook<Rewrite> {
+    let directives: Vec<&str> = DIRECTIVES
+        .iter()
+        .copied()
+        .chain(settings.directives())
+        .collect();
     let mut hook = Hook::document("expand", Stage::Draft).priority(600);
-    for name in DIRECTIVES {
+    for name in &directives {
         hook = hook.reads_directive(name);
     }
-    let mut hook = hook.writes_nodes([Kind::Paragraph, Kind::Link, Kind::Text]);
-    for name in DIRECTIVES {
+    let mut hook = hook.reads_role(icons::ROLE).writes_nodes([
+        Kind::Paragraph,
+        Kind::Link,
+        Kind::Text,
+        // What links to a heading show, without its icons' names.
+        Kind::ObjectTarget,
+    ]);
+    if directives.len() > DIRECTIVES.len() {
+        hook = hook.writes_nodes([Kind::Admonition]);
+    }
+    for name in &directives {
         hook = hook.writes_directive(name);
     }
-    hook.writes_custom(&["tab-set", "tab-item", "button"])
+    hook.writes_role(icons::ROLE)
+        .writes_custom(&["tab-set", "tab-item", "button", icons::NODE])
+        .writes(&ICONS)
 }
 
 /// The `expand` hook.
@@ -95,11 +136,21 @@ pub struct Extras;
 /// The directives the plugin handles.
 const DIRECTIVES: &[&str] = &["tab-set", "tab-item", "button-link", "button-ref"];
 
-/// The page being expanded and the project's files, for `button-ref`'s
-/// document names.
+/// The page being expanded.
 struct Page<'a> {
     source: &'a str,
+    settings: &'a Settings,
+    /// The project's files, for `button-ref`'s document names.
     files: &'a [String],
+    /// The project's directory, for icons in files.
+    root: Option<&'a str>,
+    /// The icons found on it, by variable.
+    icons: BTreeMap<String, Icon>,
+    /// The texts of the roles that became icons, in order.
+    icon_texts: Vec<String>,
+    /// The files it depends on.
+    dependencies: Vec<String>,
+    diagnostics: Vec<Diagnostic>,
 }
 
 /// Directive options from `(name, kind, description)` triples.
@@ -119,14 +170,19 @@ fn options<const N: usize>(list: [(&str, OptionSyntax, &str); N]) -> BTreeMap<St
 /// ignored.
 const IGNORED: &str = "Accepted for compatibility with sphinx-design; ignored.";
 
-/// What the plugin defines: its directives and the `custom:button` node.
-fn defines() -> Defines {
+/// What the plugin defines: its directives, its role and the
+/// `custom:button` and `custom:icon` nodes.
+fn defines(settings: &Settings) -> Defines {
+    let syntax = syntax(settings);
     Defines {
-        nodes: vec![NodeDefinition {
-            name: "custom:button".into(),
-            ..NodeDefinition::default()
-        }],
-        directives: syntax()
+        nodes: vec![
+            NodeDefinition {
+                name: "custom:button".into(),
+                ..NodeDefinition::default()
+            },
+            icons::node(),
+        ],
+        directives: syntax
             .directives
             .into_iter()
             .map(|syntax| Definition {
@@ -134,14 +190,22 @@ fn defines() -> Defines {
                 is_override: false,
             })
             .collect(),
-        roles: Vec::new(),
+        roles: syntax
+            .roles
+            .into_iter()
+            .map(|syntax| Definition {
+                syntax,
+                is_override: false,
+            })
+            .collect(),
     }
 }
 
-/// The directives the plugin declares.
-pub(crate) fn syntax() -> Syntax {
+/// The directives, those of `settings` included, and the role the plugin
+/// declares.
+pub(crate) fn syntax(settings: &Settings) -> Syntax {
     use OptionSyntax::{Flag, Required, Value};
-    let directives = vec![
+    let mut directives = vec![
         DirectiveSyntax {
             name: "tab-set".into(),
             description: Some(
@@ -193,9 +257,10 @@ pub(crate) fn syntax() -> Syntax {
             )],
         ),
     ];
+    directives.extend(settings.syntax());
     Syntax {
         directives,
-        roles: Vec::new(),
+        roles: vec![icons::role()],
     }
 }
 
@@ -243,15 +308,62 @@ fn button(name: &str, description: &str, extra: &[(&str, OptionSyntax, &str)]) -
     }
 }
 
-/// Expands the plugin's directives in `nodes` and below them.
-fn expand(page: &Page<'_>, nodes: Vec<Node>) -> Vec<Node> {
-    nodes
-        .into_iter()
-        .map(|node| match node {
+/// Expands the plugin's directives and role in `nodes` and below them.
+fn expand(page: &mut Page<'_>, nodes: Vec<Node>) -> Vec<Node> {
+    let mut out = Vec::with_capacity(nodes.len());
+    // The last heading, while only labels follow it: its text before, its
+    // icons and its text now.
+    let mut heading: Option<(String, Vec<String>, String)> = None;
+    for node in nodes {
+        let node = match node {
             Node::Directive(d) if d.name == "button-link" || d.name == "button-ref" => {
                 button_node(page, d)
             }
             Node::Directive(d) if DIRECTIVES.contains(&d.name.as_str()) => directive(page, d),
+            Node::Directive(mut d) if page.settings.adds(&d.name) => {
+                let mut children = std::mem::take(&mut d.children);
+                // The parsers put a parsed argument first. It becomes
+                // text, so its icons are not on the page.
+                let mut argument = None;
+                if let Some(Node::Custom(a)) = children.first_mut()
+                    && a.kind == "directive_argument"
+                {
+                    let nodes = std::mem::take(&mut a.children);
+                    children.remove(0);
+                    let icons = page.icons.clone();
+                    argument = Some(expand(page, nodes));
+                    page.icons = icons;
+                }
+                let children = expand(page, children);
+                out.extend(admonitions::admonition(&d, argument, children));
+                heading = None;
+                continue;
+            }
+            Node::Role(r) if r.name == icons::ROLE => icon(page, r),
+            Node::Heading(mut h) => {
+                let (before, icons) = (plain_text(&h.children), page.icon_texts.len());
+                h.children = expand(page, h.children);
+                heading = Some((
+                    before,
+                    page.icon_texts[icons..].to_vec(),
+                    plain_text(&h.children),
+                ));
+                out.push(Node::Heading(h));
+                continue;
+            }
+            Node::ObjectTarget(mut t) => {
+                if let (Some((before, icons, now)), Some(display)) = (&heading, &mut t.display)
+                    && !icons.is_empty()
+                {
+                    *display = without_icons(display, before, icons, now);
+                }
+                out.push(Node::ObjectTarget(t));
+                continue;
+            }
+            Node::Anchor(a) => {
+                out.push(Node::Anchor(a));
+                continue;
+            }
             mut node => {
                 if let Some(children) = node.children_mut() {
                     let expanded = expand(page, std::mem::take(children));
@@ -259,13 +371,53 @@ fn expand(page: &Page<'_>, nodes: Vec<Node>) -> Vec<Node> {
                 }
                 node
             }
+        };
+        heading = None;
+        out.push(node);
+    }
+    out
+}
+
+/// What a label shows, `display`, without the names of its heading's
+/// icons: the parsers take it from the heading, whose text was `before`
+/// and is `now`.
+fn without_icons(display: &str, before: &str, icons: &[String], now: &str) -> String {
+    let text = if display == before {
+        now.to_owned()
+    } else {
+        icons.iter().fold(display.to_owned(), |text, icon| {
+            text.replacen(icon.as_str(), "", 1)
         })
-        .collect()
+    };
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The role `ii` as a `custom:icon` node; its text, with a warning, if
+/// there is no such icon.
+fn icon(page: &mut Page<'_>, r: Role) -> Node {
+    if let Some(file) = icons::role_file(&r, page.root)
+        && !page.dependencies.contains(&file)
+    {
+        page.dependencies.push(file);
+    }
+    match icons::expand(&r, page.root) {
+        Ok((icon, node)) => {
+            page.icons.insert(icon.variable.clone(), icon);
+            page.icon_texts.push(r.text);
+            node
+        }
+        Err(message) => {
+            page.diagnostics.push(icons::warning(message, r.span));
+            let mut node = text(&r.text);
+            *node.span_mut() = r.span;
+            node
+        }
+    }
 }
 
 /// A `button-link` or `button-ref` as a `custom:button` node holding a
 /// link to its target.
-fn button_node(page: &Page<'_>, c: Directive) -> Node {
+fn button_node(page: &mut Page<'_>, c: Directive) -> Node {
     let argument = c.argument.as_deref().unwrap_or_default().trim().to_owned();
     let option = |name: &str| c.options.get(name);
     let text_option = |name: &str| {
@@ -363,7 +515,7 @@ fn document_url(page: &Page<'_>, name: &str) -> Option<String> {
 /// The `custom` node a tab directive's node stands for: of the
 /// directive's name, with only its content as children, and a tab item's
 /// label.
-fn directive(page: &Page<'_>, c: Directive) -> Node {
+fn directive(page: &mut Page<'_>, c: Directive) -> Node {
     let label = c.argument.as_deref().map(|a| a.trim().to_owned());
     // The parsers put a parsed argument first, as a `directive_argument`.
     let children = c
@@ -387,15 +539,31 @@ impl RewriteDocument for Extras {
     async fn run(
         &self,
         document: &mut Document,
-        _out: &mut DocumentOutput<Rewrite>,
+        out: &mut DocumentOutput<Rewrite>,
         ctx: &Context,
     ) -> PluginResult<()> {
         let source = document.source.clone();
-        let page = Page {
+        let settings = Settings::of_context(ctx);
+        let mut page = Page {
             source: &source,
+            settings: &settings,
             files: &ctx.project().files,
+            root: ctx.project().root.as_deref(),
+            icons: BTreeMap::new(),
+            icon_texts: Vec::new(),
+            dependencies: Vec::new(),
+            diagnostics: Vec::new(),
         };
-        document.children = expand(&page, std::mem::take(&mut document.children));
+        document.children = expand(&mut page, std::mem::take(&mut document.children));
+        for icon in page.icons.into_values() {
+            out.add(&ICONS, icon)?;
+        }
+        for file in page.dependencies {
+            out.depends_on(file);
+        }
+        for diagnostic in page.diagnostics {
+            out.diagnostic(diagnostic);
+        }
         Ok(())
     }
 }

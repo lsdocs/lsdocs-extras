@@ -278,6 +278,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
+name = "fontawesome-free-pack"
+version = "7.3.2-post.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4788272fef8f150b09a9b1ab0ea347e332abec4fa5dfbce4f937fbf20fb25b69"
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -510,7 +516,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "lsdocs-doctree"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-doctree?branch=main#6a49ff913b7e8d6ebfdcff1ad890fc8251bc6599"
+source = "git+https://github.com/lsdocs/lsdocs-doctree?branch=main#7fa6898a03869ead4a2805e38625cacf47b287d4"
 dependencies = [
  "serde",
  "serde_json",
@@ -520,17 +526,31 @@ dependencies = [
 name = "lsdocs-extras-plugin"
 version = "0.1.0"
 dependencies = [
+ "lsdocs-icons",
  "lsdocs-parser-markdown",
  "lsdocs-parser-rst",
  "lsdocs-plugin-sdk",
+ "lsdocs-rst",
+ "serde",
  "serde_json",
  "tokio",
 ]
 
 [[package]]
+name = "lsdocs-icons"
+version = "0.1.0"
+dependencies = [
+ "fontawesome-free-pack",
+ "material-design-icons-pack",
+ "octicons-pack",
+ "roxmltree",
+ "simple-icons-pack",
+]
+
+[[package]]
 name = "lsdocs-parser-markdown"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-markdown?branch=main#e9c34078044dedcd5bd7909a7cd97e9b42367571"
+source = "git+https://github.com/lsdocs/lsdocs-markdown?branch=main#e0ed4676105e421d061ac896f1b2ba018cf03cc2"
 dependencies = [
  "lsdocs-parser-myst",
  "lsdocs-plugin-sdk",
@@ -539,7 +559,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-parser-myst"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-markdown?branch=main#e9c34078044dedcd5bd7909a7cd97e9b42367571"
+source = "git+https://github.com/lsdocs/lsdocs-markdown?branch=main#e0ed4676105e421d061ac896f1b2ba018cf03cc2"
 dependencies = [
  "lsdocs-plugin-sdk",
  "markdown-it-rs",
@@ -551,7 +571,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-parser-rst"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-rst?branch=main#afb3713ff78ca172e60fa5a3027253044a8ac218"
+source = "git+https://github.com/lsdocs/lsdocs-rst?branch=main#daa7462be925658a3e8ea747701ae5b2ff0c45a8"
 dependencies = [
  "lsdocs-plugin-sdk",
  "lsdocs-rst",
@@ -562,7 +582,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-plugin-sdk"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#a6e04316b17313ee10b3bfe8d4190b6f6ff13beb"
+source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#7e59eb146999998f34ac9cb0b265564671e7ed1a"
 dependencies = [
  "lsdocs-plugin-sdk-derive",
  "lsdocs-protocol",
@@ -576,7 +596,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-plugin-sdk-derive"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#a6e04316b17313ee10b3bfe8d4190b6f6ff13beb"
+source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#7e59eb146999998f34ac9cb0b265564671e7ed1a"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -586,7 +606,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-protocol"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-protocol?branch=main#2b8fcd388a11df30ce3ee8c3523dfebc0ac0abec"
+source = "git+https://github.com/lsdocs/lsdocs-protocol?branch=main#ae30fc889e94dd189c7b447ad608b4b439e775c9"
 dependencies = [
  "lsdocs-doctree",
  "rmp-serde",
@@ -598,7 +618,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-rpc"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#a6e04316b17313ee10b3bfe8d4190b6f6ff13beb"
+source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#7e59eb146999998f34ac9cb0b265564671e7ed1a"
 dependencies = [
  "bytes",
  "futures-util",
@@ -617,7 +637,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-rst"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-rst?branch=main#afb3713ff78ca172e60fa5a3027253044a8ac218"
+source = "git+https://github.com/lsdocs/lsdocs-rst?branch=main#daa7462be925658a3e8ea747701ae5b2ff0c45a8"
 dependencies = [
  "serde",
  "unicode-normalization",
@@ -650,6 +670,12 @@ checksum = "f84517f57025665d68504eee67677134243db330507158d312a3b47bae7845fb"
 dependencies = [
  "idna",
 ]
+
+[[package]]
+name = "material-design-icons-pack"
+version = "7.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3b6859e7550a46151bd4af1c3f487e4f2846532ccd65977d89f3b058fc61f08"
 
 [[package]]
 name = "memchr"
@@ -691,6 +717,12 @@ checksum = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "octicons-pack"
+version = "19.44.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b97fa2631f083b05cdec1044235f1e4894c8ff9b8921025f066e6b6c57226a42"
 
 [[package]]
 name = "once_cell"
@@ -807,9 +839,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rst-linter"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-rst?branch=main#afb3713ff78ca172e60fa5a3027253044a8ac218"
+source = "git+https://github.com/lsdocs/lsdocs-rst?branch=main#daa7462be925658a3e8ea747701ae5b2ff0c45a8"
 dependencies = [
  "clap",
  "globset",
@@ -933,6 +974,12 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "simple-icons-pack"
+version = "16.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62e6136f5d7f37a547ed5e17944ead25991b48da8fe7c73b6957aab34aa193ed"
 
 [[package]]
 name = "smallvec"

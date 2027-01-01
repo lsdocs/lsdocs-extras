@@ -15,8 +15,21 @@ repository = "https://github.com/lsdocs/lsdocs-extras"
 [workspace.dependencies]
 lsdocs-plugin-sdk = { git = "https://github.com/lsdocs/lsdocs-plugin-sdk", branch = "main", version = "0.1.0" }
 lsdocs-parser-markdown = { git = "https://github.com/lsdocs/lsdocs-markdown", branch = "main", version = "0.1.0", default-features = false, features = ["myst"] }
+lsdocs-rst = { git = "https://github.com/lsdocs/lsdocs-rst", branch = "main", version = "0.1.0" }
 lsdocs-parser-rst = { git = "https://github.com/lsdocs/lsdocs-rst", branch = "main", version = "0.1.0" }
 
+lsdocs-icons = { path = "crates/icons", version = "0.1.0" }
+
+# The icon packs, from lsdocs/redist-icons. Versions are of the npm
+# packages they hold; Font Awesome's first with its credit in each icon is
+# a `-post` release, which a requirement has to name.
+fontawesome-free-pack = "7.3.2-post.1"
+material-design-icons-pack = "7.4.47"
+octicons-pack = "19.44.0"
+simple-icons-pack = "16.42.0"
+
+roxmltree = "0.21.3"
+serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.154"
 tokio = { version = "1.54.1", default-features = false }
 
