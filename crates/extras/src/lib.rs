@@ -32,6 +32,8 @@
 //! `ratio` (its width over its height) and, for `` `title <name>` ``,
 //! `title`. An icon that does not exist is a warning, and its text stays.
 //!
+//! The plugin draws its nodes for every renderer, in HTML, LaTeX and Typst.
+//!
 //! Its settings, `[admonitions.<name>]` (see [`admonitions`]), add
 //! directives that make admonitions, and change the title, icon and color
 //! of kinds that exist: the hook `admonitions` (document, stage `layout`)
@@ -58,6 +60,7 @@ use admonitions::Settings;
 use icons::{ICONS, Icon};
 
 pub mod admonitions;
+mod draw;
 pub mod icons;
 #[cfg(test)]
 mod tests;
@@ -87,6 +90,10 @@ pub fn plugin() -> Plugin {
         )
         .hook_with("admonitions", admonitions::hook, admonitions::Admonitions)
         .hook(icons::stylesheet_hook(), icons::Stylesheet)
+        .draw("tab-set", draw::MARKUPS, draw::TabSet)
+        .draw("tab-item", draw::MARKUPS, draw::TabItem)
+        .draw("button", draw::MARKUPS, draw::Button)
+        .draw(icons::NODE, draw::MARKUPS, draw::Icon)
         // `button-ref` looks document names up in the project's files, which
         // the host's cache keys leave out.
         .cache_key(|setup| {
@@ -170,18 +177,17 @@ fn options<const N: usize>(list: [(&str, OptionSyntax, &str); N]) -> BTreeMap<St
 /// ignored.
 const IGNORED: &str = "Accepted for compatibility with sphinx-design; ignored.";
 
-/// What the plugin defines: its directives, its role and the
-/// `custom:button` and `custom:icon` nodes.
+/// What the plugin defines: its directives, its role and the nodes that
+/// these become.
 fn defines(settings: &Settings) -> Defines {
     let syntax = syntax(settings);
     Defines {
-        nodes: vec![
-            NodeDefinition {
-                name: "custom:button".into(),
+        nodes: ["button", icons::NODE, "tab-item", "tab-set"]
+            .map(|kind| NodeDefinition {
+                name: format!("custom:{kind}"),
                 ..NodeDefinition::default()
-            },
-            icons::node(),
-        ],
+            })
+            .into(),
         directives: syntax
             .directives
             .into_iter()

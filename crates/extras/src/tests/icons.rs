@@ -175,6 +175,7 @@ async fn icon_files() {
                     HookDocumentParams {
                         hook: "expand".into(),
                         document: parse(source, &text, &syntax()),
+                        format: Default::default(),
                     },
                     &context,
                 )

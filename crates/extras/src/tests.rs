@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::plugin;
 
 mod admonitions;
+mod draw;
 mod icons;
 
 /// The plugin's syntax without settings.
@@ -90,6 +91,7 @@ fn declares_hooks() {
             ],
         }, {
             "id": "stylesheet",
+            "formats": ["html"],
             "scope": "project",
             "stage": "layout",
             "priority": 900,
@@ -128,7 +130,12 @@ fn declares_hooks() {
     assert_eq!(
         without_descriptions(serde_json::to_value(&caps.defines).unwrap()),
         json!({
-            "nodes": [{ "name": "custom:button" }, { "name": "custom:icon" }],
+            "nodes": [
+                { "name": "custom:button", "draws": ["html", "latex", "typst"] },
+                { "name": "custom:icon", "draws": ["html", "latex", "typst"] },
+                { "name": "custom:tab-item", "draws": ["html", "latex", "typst"] },
+                { "name": "custom:tab-set", "draws": ["html", "latex", "typst"] },
+            ],
             "directives": [
                 {
                     "name": "tab-set",
