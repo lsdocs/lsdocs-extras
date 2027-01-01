@@ -40,6 +40,10 @@ const NAMES: [&str; 148] = [
 /// `#rrggbbaa`), `rgb()` or `rgba()` (with commas or with spaces), or one
 /// of CSS's color names, in any case.
 pub(super) fn is_valid(text: &str) -> bool {
+    // CSS has fewer kinds of white space than Rust.
+    if !text.bytes().all(|b| b == b' ' || b.is_ascii_graphic()) {
+        return false;
+    }
     let text = text.trim().to_ascii_lowercase();
     if let Some(digits) = text.strip_prefix('#') {
         return matches!(digits.len(), 3 | 4 | 6 | 8)
@@ -138,6 +142,9 @@ mod tests {
             "rgb(1., 2, 3)",
             "rgb(1, 2, 3 / 1)",
             "red; } body { display: none",
+            "rgb(1\u{a0}2\u{a0}3)",
+            "\u{a0}red",
+            "rgb(1\u{b}2 3)",
             "var(--x)",
             "url(x)",
         ] {

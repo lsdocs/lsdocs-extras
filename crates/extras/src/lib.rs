@@ -36,8 +36,8 @@
 //! directives that make admonitions, and change the title, icon and color
 //! of kinds that exist: the hook `admonitions` (document, stage `layout`)
 //! gives every admonition of such a kind its title and notes the kind in
-//! the collection `admonition-kinds`, which `stylesheet` reads too. Its
-//! cache key covers the project's file list, which
+//! the collection `admonition-kinds`, which `stylesheet` reads too. The
+//! plugin's cache key covers the project's file list, which
 //! `button-ref` reads.
 
 use std::collections::BTreeMap;
@@ -321,8 +321,21 @@ fn expand(page: &mut Page<'_>, nodes: Vec<Node>) -> Vec<Node> {
             }
             Node::Directive(d) if DIRECTIVES.contains(&d.name.as_str()) => directive(page, d),
             Node::Directive(mut d) if page.settings.adds(&d.name) => {
-                let children = expand(page, std::mem::take(&mut d.children));
-                out.extend(admonitions::admonition(&d, children));
+                let mut children = std::mem::take(&mut d.children);
+                // The parsers put a parsed argument first. It becomes
+                // text, so its icons are not on the page.
+                let mut argument = None;
+                if let Some(Node::Custom(a)) = children.first_mut()
+                    && a.kind == "directive_argument"
+                {
+                    let nodes = std::mem::take(&mut a.children);
+                    children.remove(0);
+                    let icons = page.icons.clone();
+                    argument = Some(expand(page, nodes));
+                    page.icons = icons;
+                }
+                let children = expand(page, children);
+                out.extend(admonitions::admonition(&d, argument, children));
                 heading = None;
                 continue;
             }

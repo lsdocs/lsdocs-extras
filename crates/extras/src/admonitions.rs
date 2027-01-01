@@ -212,15 +212,15 @@ impl Settings {
     }
 
     /// The name and settings of `kind`. A class makes a kind too
-    /// (`:class: reading_list`), which the parsers then write as classes
-    /// are: `reading-list`.
+    /// (`:class: reading_list`), which the parsers write as docutils writes
+    /// classes: `reading-list`.
     fn look(&self, kind: &str) -> Option<(&str, &Look)> {
         self.admonitions
             .get_key_value(kind)
             .or_else(|| {
                 self.admonitions
                     .iter()
-                    .find(|(name, _)| lsdocs_rst::make_id(name) == kind)
+                    .find(|(name, _)| name.replace('_', "-") == kind)
             })
             .map(|(name, look)| (name.as_str(), look))
     }
@@ -259,17 +259,19 @@ impl Look {
 }
 
 /// The admonition that the directive `d` of the settings makes, after the
-/// label its option `name` gives it. `children` is its content, expanded.
-pub(crate) fn admonition(d: &Directive, mut children: Vec<Node>) -> Vec<Node> {
+/// label its option `name` gives it. `argument` is its parsed argument and
+/// `children` its content, both expanded.
+pub(crate) fn admonition(
+    d: &Directive,
+    argument: Option<Vec<Node>>,
+    children: Vec<Node>,
+) -> Vec<Node> {
     let option = |name: &str| d.options.get(name);
-    let mut title = d.argument.as_deref().map(|a| a.trim().to_owned());
-    // The parsers put a parsed argument first.
-    if let Some(Node::Custom(argument)) = children.first()
-        && argument.kind == "directive_argument"
-    {
-        title = Some(plain_text(&argument.children).trim().to_owned());
-        children.remove(0);
+    let title = match argument {
+        Some(nodes) => Some(title_text(&nodes)),
+        None => d.argument.clone(),
     }
+    .map(|title| title.trim().to_owned());
     let label = option("name")
         .and_then(Value::as_str)
         .map(str::trim)
@@ -277,7 +279,7 @@ pub(crate) fn admonition(d: &Directive, mut children: Vec<Node>) -> Vec<Node> {
         .map(|name| {
             Node::ObjectTarget(ObjectTarget {
                 span: d.span,
-                id: lsdocs_rst::make_id(name),
+                id: label_id(name),
                 domain: "std".into(),
                 kind: "label".into(),
                 name: name.to_owned(),
@@ -292,6 +294,29 @@ pub(crate) fn admonition(d: &Directive, mut children: Vec<Node>) -> Vec<Node> {
         children,
     });
     label.into_iter().chain([node]).collect()
+}
+
+/// The id of the label `name`: as docutils makes ids, which have only
+/// ASCII letters, or the name's words if that leaves nothing.
+fn label_id(name: &str) -> String {
+    let id = lsdocs_rst::make_id(name);
+    if id.is_empty() {
+        name.split_whitespace().collect::<Vec<_>>().join("-")
+    } else {
+        id
+    }
+}
+
+/// The text of a title, math as written.
+fn title_text(nodes: &[Node]) -> String {
+    nodes
+        .iter()
+        .map(|node| match node {
+            Node::Math(math) => math.value.clone(),
+            node if node.children().is_empty() => plain_text(std::slice::from_ref(node)),
+            node => title_text(node.children()),
+        })
+        .collect()
 }
 
 /// The hook `admonitions`' declaration; none without settings. After the

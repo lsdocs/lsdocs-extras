@@ -371,3 +371,77 @@ async fn kinds_in_the_stylesheet() {
     let run2 = run(&root, &[("a.md", "Text.\n")]).await;
     assert_eq!(stylesheet(&run2, &root), None);
 }
+
+/// A name that is no id as docutils makes them still is one.
+#[tokio::test]
+async fn names_in_any_script() {
+    let root = project("[admonitions.quiz]\n");
+    let name = "\u{437}\u{430} \u{43c}\u{435}";
+    for (source, text) in [
+        ("a.rst", format!(".. quiz::\n   :name: {name}\n\n   x\n")),
+        ("a.md", format!("```{{quiz}}\n:name: {name}\nx\n```\n")),
+    ] {
+        let run = run(&root, &[(source, &text)]).await;
+        let id = run.documents[0].0.descendants().find_map(|n| match n {
+            Node::ObjectTarget(t) => Some(t.id.clone()),
+            _ => None,
+        });
+        assert_eq!(id, Some(name.replace(' ', "-")), "{source}");
+    }
+}
+
+/// A title is text: its math is as written, and an icon in it is not one
+/// the site uses.
+#[tokio::test]
+async fn markup_in_titles() {
+    let root = project("[admonitions.quiz]\n");
+    for (source, text) in [
+        (
+            "a.rst",
+            ".. quiz:: See *the* :math:`x^2` :ii:`simple/github`\n\n   x\n",
+        ),
+        (
+            "a.md",
+            "```{quiz} See *the* $x^2$ {ii}`simple/github`\nx\n```\n",
+        ),
+    ] {
+        let run = run(&root, &[(source, text)]).await;
+        assert_eq!(titles(&run), [("quiz", Some("See the x^2"))], "{source}");
+        assert!(run.entries("icons").is_empty(), "{source}");
+    }
+}
+
+/// A new kind says nothing about one that exists, and an override nothing
+/// about a title with a version.
+#[tokio::test]
+async fn settings_reach_their_kind_only() {
+    let root = project(
+        "[admonitions._note]\ncolor = \"red\"\n\
+         [admonitions.versionadded]\noverride = true\ntitle = \"New\"\n",
+    );
+    let setup = setup(&root).unwrap();
+    let mut page = Document::new("a.md");
+    page.children = vec![
+        Admonition {
+            kind: "note".into(),
+            ..Admonition::default()
+        }
+        .into(),
+        Admonition {
+            kind: "versionadded".into(),
+            title: Some("Added in version 2.0".into()),
+            ..Admonition::default()
+        }
+        .into(),
+    ];
+    let run = testing::run(&plugin(), &testing::context(&setup), vec![page])
+        .await
+        .unwrap();
+    assert_eq!(
+        titles(&run),
+        [
+            ("note", None),
+            ("versionadded", Some("Added in version 2.0")),
+        ]
+    );
+}
