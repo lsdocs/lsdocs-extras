@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 
 use super::{plugin, syntax};
 
+mod icons;
+
 /// `expand` runs in `draft` at 600: after the hooks that bring content in
 /// (500, apidoc's `place`), so doc comments are expanded, and before the
 /// collectors (700, such as sphinx-addons' `collect`, which copies todos),
@@ -30,6 +32,17 @@ fn declares_hooks() {
     let plugin = plugin();
     let setup = plugin.setup(&InitializeParams::default()).unwrap();
     let caps = plugin.capabilities_for(&setup);
+    let icons = json!({ "collection": {
+        "name": "icons",
+        "shape": { "record": {
+            "name": "string",
+            "variable": "string",
+            "svg": "string",
+            "ratio": "float",
+            "pack": { "optional": "string" },
+            "license": { "optional": "string" },
+        } },
+    } });
     assert_eq!(
         serde_json::to_value(&caps.hooks).unwrap(),
         json!([{
@@ -42,18 +55,36 @@ fn declares_hooks() {
                 { "directive": "tab-item" },
                 { "directive": "button-link" },
                 { "directive": "button-ref" },
+                { "role": "ii" },
             ],
             "writes": [
                 { "node": "paragraph" },
                 { "node": "link" },
                 { "node": "text" },
+                { "node": "object_target" },
                 { "directive": "tab-set" },
                 { "directive": "tab-item" },
                 { "directive": "button-link" },
                 { "directive": "button-ref" },
+                { "role": "ii" },
                 { "node": "custom:tab-set" },
                 { "node": "custom:tab-item" },
                 { "node": "custom:button" },
+                { "node": "custom:icon" },
+                icons,
+            ],
+        }, {
+            "id": "stylesheet",
+            "scope": "project",
+            "stage": "layout",
+            "priority": 900,
+            "reads": [icons],
+            "writes": [
+                lsdocs_plugin_sdk::hooks::FILES.data(),
+                { "collection": {
+                    "name": "html-assets",
+                    "shape": { "record": { "path": "output-path", "kind": { "enum": ["css"] } } },
+                } },
             ],
         }])
     );
@@ -82,7 +113,7 @@ fn declares_hooks() {
     assert_eq!(
         without_descriptions(serde_json::to_value(&caps.defines).unwrap()),
         json!({
-            "nodes": [{ "name": "custom:button" }],
+            "nodes": [{ "name": "custom:button" }, { "name": "custom:icon" }],
             "directives": [
                 {
                     "name": "tab-set",
@@ -105,6 +136,7 @@ fn declares_hooks() {
                 button("button-link", json!({})),
                 button("button-ref", json!({ "ref-type": "required" })),
             ],
+            "roles": [{ "name": "ii" }],
         })
     );
 }
@@ -379,6 +411,9 @@ fn without_descriptions(mut defines: Value) -> Value {
                 }
             }
         }
+    }
+    for role in defines["roles"].as_array_mut().unwrap() {
+        role.as_object_mut().unwrap().remove("description");
     }
     defines
 }
