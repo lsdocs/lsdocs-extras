@@ -9,13 +9,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use lsdocs_plugin_sdk::doctree::{Custom, Node, Role};
+use lsdocs_plugin_sdk::doctree::{Custom, Node, Role, Span};
 use lsdocs_plugin_sdk::hooks::{Collection, FILES, Hook, Priority, Project, ProjectOutput};
-use lsdocs_plugin_sdk::protocol::{FileEntry, NodeDefinition, RoleSyntax, Stage};
+use lsdocs_plugin_sdk::protocol::{
+    Diagnostic, FileEntry, NodeDefinition, RoleSyntax, Severity, Stage,
+};
 use lsdocs_plugin_sdk::shape::OutputPath;
 use lsdocs_plugin_sdk::{Context, PluginResult, RunProject, Shape};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+
+use crate::admonitions::{KINDS, Settings, rules};
 
 /// The role's name.
 pub(crate) const ROLE: &str = "ii";
@@ -257,23 +261,29 @@ pub(crate) fn stylesheet_hook() -> Hook<Project> {
     Hook::project("stylesheet", Stage::Layout)
         .priority(Priority::LAST)
         .reads(&ICONS)
+        .reads(&KINDS)
         .writes(&FILES)
         .writes(&HTML_ASSETS)
 }
 
-/// The hook `stylesheet`: writes the site's icons to one file, which every
-/// page links.
+/// The hook `stylesheet`: writes the site's icons, and the look of its
+/// admonitions, to one file, which every page links. It warns about icons
+/// of the settings that are not there.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Stylesheet;
 
 impl RunProject for Stylesheet {
     async fn run(&self, out: &mut ProjectOutput, ctx: &Context) -> PluginResult<()> {
+        for message in Settings::of_context(ctx).icon_problems(ctx) {
+            out.diagnostic(warning(message, None));
+        }
+        let kinds = ctx.entries(&KINDS)?;
         let icons = ctx.entries(&ICONS)?;
         let icons: BTreeMap<&str, &Icon> = icons
             .iter()
             .map(|e| (e.value.variable.as_str(), &e.value))
             .collect();
-        let Some(css) = stylesheet(&icons) else {
+        let Some(css) = stylesheet(&icons, &rules(kinds.iter().map(|k| &k.value))) else {
             return Ok(());
         };
         // A page that is not in a browser's cache then never gets a
@@ -291,18 +301,30 @@ impl RunProject for Stylesheet {
     }
 }
 
-/// The stylesheet of `icons` by variable; none for none.
-fn stylesheet(icons: &BTreeMap<&str, &Icon>) -> Option<String> {
-    if icons.is_empty() {
-        return None;
-    }
+/// The stylesheet of `icons` by variable, followed by `rules`; none for
+/// neither.
+fn stylesheet(icons: &BTreeMap<&str, &Icon>, rules: &str) -> Option<String> {
     let mut css = credits(icons);
-    css.push_str(":root {\n");
-    for (variable, icon) in icons {
-        let _ = writeln!(css, "  {variable}: url(\"{}\");", data_url(&icon.svg));
+    if !icons.is_empty() {
+        css.push_str(":root {\n");
+        for (variable, icon) in icons {
+            let _ = writeln!(css, "  {variable}: url(\"{}\");", data_url(&icon.svg));
+        }
+        css.push_str("}\n");
     }
-    css.push_str("}\n");
-    Some(css)
+    css.push_str(rules);
+    (!css.is_empty()).then_some(css)
+}
+
+/// A warning about an icon that is not there.
+pub(crate) fn warning(message: String, span: Option<Span>) -> Diagnostic {
+    Diagnostic {
+        severity: Severity::Warning,
+        message,
+        span,
+        code: Some("unknown-icon".into()),
+        ..Diagnostic::default()
+    }
 }
 
 /// A comment with the packs that `icons` are from, and the icons with a

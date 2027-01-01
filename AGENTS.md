@@ -57,3 +57,6 @@ keep them current.
 `lsdocs-extras-plugin` (its tags, `lsdocs-extras-plugin/v*`, name the
 release), the executable is named without `-plugin`: `build-bin.yml` needs
 `binaries: lsdocs-extras`.
+
+`crates/icons` (`lsdocs-icons`) is a library, which lsdocs-render-html uses
+too: only crates.io gets it.

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use lsdocs_plugin_sdk::doctree::{Node, plain_text};
-use lsdocs_plugin_sdk::protocol::HookDocumentParams;
+use lsdocs_plugin_sdk::protocol::{ConfigInfo, HookDocumentParams, Syntax};
 use lsdocs_plugin_sdk::testing::{self, TestRun};
 
 use super::*;
@@ -19,24 +19,29 @@ pub(super) fn temp() -> String {
     dir.to_str().unwrap().replace('\\', "/")
 }
 
-/// The setup of the project in `root`, which also has the stash.
-fn setup(root: &str) -> lsdocs_plugin_sdk::Setup {
+/// The setup of the project in `root`, which also has its `.config` and
+/// the stash.
+pub(super) fn setup(root: &str) -> Result<lsdocs_plugin_sdk::Setup, String> {
     let params = InitializeParams {
         project: ProjectInfo {
             root: Some(root.to_owned()),
             ..ProjectInfo::default()
         },
+        config: ConfigInfo {
+            dir: format!("{root}/.config"),
+            name: "extras".into(),
+        },
         stash: format!("{root}/stash"),
         ..InitializeParams::default()
     };
-    plugin().setup(&params).unwrap()
+    plugin().setup(&params)
 }
 
-fn parse(source: &str, text: &str) -> Document {
+fn parse(source: &str, text: &str, syntax: &Syntax) -> Document {
     let (document, diagnostics) = if source.ends_with(".rst") {
-        lsdocs_parser_rst::parse(source, text, None, &syntax())
+        lsdocs_parser_rst::parse(source, text, None, syntax)
     } else {
-        lsdocs_parser_markdown::myst::parse_with_syntax(source, text, &syntax())
+        lsdocs_parser_markdown::myst::parse_with_syntax(source, text, syntax)
     };
     assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
     document
@@ -44,8 +49,10 @@ fn parse(source: &str, text: &str) -> Document {
 
 /// Runs the plugin over `files` in the project `root`.
 pub(super) async fn run(root: &str, files: &[(&str, &str)]) -> TestRun {
-    let documents = files.iter().map(|(s, t)| parse(s, t)).collect();
-    testing::run(&plugin(), &testing::context(&setup(root)), documents)
+    let setup = setup(root).unwrap();
+    let syntax = crate::syntax(&crate::Settings::of(&setup));
+    let documents = files.iter().map(|(s, t)| parse(s, t, &syntax)).collect();
+    testing::run(&plugin(), &testing::context(&setup), documents)
         .await
         .unwrap()
 }
@@ -63,10 +70,10 @@ pub(super) fn stylesheet(run: &TestRun, root: &str) -> Option<(String, String)> 
     Some((path, text))
 }
 
-const SVG: &str =
+pub(super) const SVG: &str =
     "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 30 20\"><path d=\"M0 0\"/></svg>";
 
-fn write(root: &str, path: &str, text: &str) {
+pub(super) fn write(root: &str, path: &str, text: &str) {
     let path = PathBuf::from(root).join(path);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
@@ -143,7 +150,7 @@ async fn icon_files() {
     write(&root, "img/not.svg", "<html/>");
     std::fs::write(format!("{root}/img/latin.svg"), b"<svg>\xe9</svg>").unwrap();
     let plugin = plugin();
-    let context = testing::context(&setup(&root));
+    let context = testing::context(&setup(&root).unwrap());
     let absolute = format!("{root}/img/logo.SVG");
     for (name, dependency, problem) in [
         ("img/logo.SVG", "img/logo.SVG", None),
@@ -167,7 +174,7 @@ async fn icon_files() {
                 .hook_document(
                     HookDocumentParams {
                         hook: "expand".into(),
-                        document: parse(source, &text),
+                        document: parse(source, &text, &syntax()),
                     },
                     &context,
                 )

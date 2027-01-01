@@ -5,9 +5,15 @@ use lsdocs_plugin_sdk::protocol::{InitializeParams, ProjectInfo};
 use lsdocs_plugin_sdk::testing;
 use serde_json::{Value, json};
 
-use super::{plugin, syntax};
+use super::plugin;
 
+mod admonitions;
 mod icons;
+
+/// The plugin's syntax without settings.
+fn syntax() -> lsdocs_plugin_sdk::protocol::Syntax {
+    super::syntax(&super::Settings::default())
+}
 
 /// `expand` runs in `draft` at 600: after the hooks that bring content in
 /// (500, apidoc's `place`), so doc comments are expanded, and before the
@@ -41,6 +47,15 @@ fn declares_hooks() {
             "ratio": "float",
             "pack": { "optional": "string" },
             "license": { "optional": "string" },
+        } },
+    } });
+    let kinds = json!({ "collection": {
+        "name": "admonition-kinds",
+        "shape": { "record": {
+            "kind": "string",
+            "title": { "optional": "string" },
+            "variable": { "optional": "string" },
+            "color": { "optional": "string" },
         } },
     } });
     assert_eq!(
@@ -78,7 +93,7 @@ fn declares_hooks() {
             "scope": "project",
             "stage": "layout",
             "priority": 900,
-            "reads": [icons],
+            "reads": [icons, kinds],
             "writes": [
                 lsdocs_plugin_sdk::hooks::FILES.data(),
                 { "collection": {
@@ -375,7 +390,7 @@ A
 /// directive, has a description for editors' completion menus and hover.
 #[test]
 fn declarations_have_descriptions() {
-    let defines = super::defines();
+    let defines = super::defines(&super::Settings::default());
     let described = |d: &Option<String>| d.as_deref().is_some_and(|d| !d.trim().is_empty());
     let mut missing = Vec::new();
     for directive in &defines.directives {

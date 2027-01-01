@@ -530,6 +530,7 @@ dependencies = [
  "lsdocs-parser-markdown",
  "lsdocs-parser-rst",
  "lsdocs-plugin-sdk",
+ "lsdocs-rst",
  "serde",
  "serde_json",
  "tokio",

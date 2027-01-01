@@ -1,6 +1,6 @@
 [package]
 name = "lsdocs-extras-plugin"
-description = "First-party plugin for content features lsdocs adds of its own (not from docutils or Sphinx): content tabs, in reStructuredText and Markdown alike."
+description = "First-party plugin for content features lsdocs adds of its own (not from docutils or Sphinx): content tabs, buttons, inline icons and a site's own admonitions, in reStructuredText and Markdown alike."
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -15,6 +15,7 @@ workspace = true
 [dependencies]
 lsdocs-icons.workspace = true
 lsdocs-plugin-sdk.workspace = true
+lsdocs-rst.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
