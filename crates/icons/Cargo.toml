@@ -1,0 +1,26 @@
+[package]
+name = "lsdocs-icons"
+description = "Icons of Material Design Icons, Octicons, Font Awesome Free and Simple Icons by name, such as `material/library`."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["material", "octicons", "fontawesome", "simple"]
+# Each pack, by the name its icons start with.
+material = ["dep:material-design-icons-pack"]
+octicons = ["dep:octicons-pack"]
+fontawesome = ["dep:fontawesome-free-pack"]
+simple = ["dep:simple-icons-pack"]
+
+[dependencies]
+fontawesome-free-pack = { workspace = true, optional = true }
+material-design-icons-pack = { workspace = true, optional = true }
+octicons-pack = { workspace = true, optional = true }
+roxmltree.workspace = true
+simple-icons-pack = { workspace = true, optional = true }

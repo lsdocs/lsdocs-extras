@@ -116,11 +116,17 @@ def "nur bump" [crate?: string] {
     if $crate == null { cargo-org update } else { cargo-org update -p $crate }
 }
 
+# The tests of lsdocs-icons with one icon pack alone.
+def "nur test-one-pack" [] {
+    cargo-org test -p lsdocs-icons --no-default-features --features material
+}
+
 # What CI runs.
 def "nur ci" [] {
     nur fmt --check
     nur lint
     nur test
+    nur test-one-pack
     nur check-dupes
     nur check-git-deps
 }
